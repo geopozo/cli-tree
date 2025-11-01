@@ -9,7 +9,7 @@ find = {namespaces = false, where = ["src"]}
 enabled = true
 
 [project]
-name = "cli-tree-git"
+name = "cli-tree"
 dynamic = ["version"]
 description = "Print out trees of CLI apis"
 readme = "README.md"
