@@ -10,7 +10,7 @@ enabled = true
 
 [project]
 name = "cli-tree-git"
-version = ["version"]
+dynamic = ["version"]
 description = "Print out trees of CLI apis"
 readme = "README.md"
 requires-python = ">=3.12"
