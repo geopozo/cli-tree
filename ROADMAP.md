@@ -6,5 +6,7 @@
         which builds an app on the fly, so support that as well.
   - [ ] Also parse for script entrypoints and list w/ docs if they exist
   - [ ] Parse script entry points for typer behavior
-- [ ] Support just click
-- [ ] Support just argparse
+  - [ ] Inspect an install packet by importname
+  - [ ] Support just click
+- [ ] Support just argparse?
+- [ ] Build in HTML renderer

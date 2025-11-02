@@ -29,7 +29,7 @@ def eager_printer_callback(
         return
     tree = AppTree.from_app_or_command(ctx.command)
     if val == "ascii":
-        ...  # _console.print(tree.to_ascii)
+        _console.print(tree.to_ascii())
     elif val == "json":
         _console.print(tree.to_json())
     ctx.exit()

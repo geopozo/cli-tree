@@ -79,6 +79,32 @@ class OptionNode:
             choices=choices,
         )
 
+    def __str__(self) -> str:
+        """Return OptionNode as string."""
+        flag_str = (
+            ", ".join(self.flags) if self.flags else f"--{self.name.replace('_', '-')}"
+        )
+        type_str = "" if self.is_flag else f" <{self.type}>"
+        extras: list[str] = []
+        if self.multiple:
+            extras.append("multiple")
+        if self.required:
+            extras.append("required")
+        if self.choices:
+            extras.append("choices=" + "|".join(map(str, self.choices)))
+        if self.nargs not in (None, 1):
+            extras.append(f"nargs={self.nargs}")
+        if self.envvar:
+            extras.append(f"env={self.envvar}")
+        if self.default not in (None, (), []):
+            try:
+                extras.append(f"default={json.dumps(self.default)}")
+            except TypeError:
+                extras.append(f"default={self.default!r}")
+        meta = f" [{' ,'.join(extras)}]" if extras else ""
+        help_part = f" — {self.help}" if self.help else ""
+        return f"{flag_str}{type_str}{meta}{help_part}"
+
 
 @dataclass
 class ArgumentNode:
@@ -103,6 +129,22 @@ class ArgumentNode:
             default=getattr(arg, "default", None),
             metavar=getattr(arg, "metavar", None),
         )
+
+    def __str__(self) -> str:  # should respect metavar
+        """Return ArgumentNode as string."""
+        core = f"<{self.name}:{self.type}>"
+        extras: list[str] = []
+        if self.required:
+            extras.append("required")
+        if self.nargs not in (None, 1):
+            extras.append(f"nargs={self.nargs if self.nargs != -1 else '*'}")
+        if self.default not in (None, (), []):
+            try:
+                extras.append(f"default={json.dumps(self.default)}")
+            except TypeError:
+                extras.append(f"default={self.default!r}")
+        meta = f" [{' ,'.join(extras)}]" if extras else ""
+        return f"{core}{meta}"
 
 
 @dataclass
@@ -161,6 +203,37 @@ class CommandNode:
             subcommands=subs,
         )
 
+    def __str__(self) -> str:
+        """Return Command as string."""
+        head = self.name
+        detail = self.short_help or self.help  # don't I want to print long help?
+        if detail:
+            head += f" — {detail}"
+        return head
+
+    def to_ascii(self, prefix: str) -> list[str]:
+        """
+        Return lines to render children of a command node.
+
+        Order: positional arguments, options, then subcommands.
+        """
+        items: list[tuple[str, object]] = []
+        items.extend(("arg", str(a)) for a in self.arguments)
+        items.extend(("opt", str(o)) for o in self.options)
+        items.extend(("node", sc) for sc in self.subcommands)
+
+        lines: list[str] = []
+        for idx, (kind, payload) in enumerate(items):
+            is_last = idx == (len(items) - 1)
+            connector = "│ " if kind == "opt" else ("└── " if is_last else "├──")
+            cont_prefix = prefix + ("    " if is_last else "│   ")
+            if kind in ("arg", "opt"):
+                lines.append(prefix + connector + str(payload))
+            elif isinstance(payload, CommandNode):
+                lines.append(prefix + connector + str(payload))
+                lines.extend(payload.to_ascii(cont_prefix))
+        return lines
+
 
 @dataclass
 class AppTree:
@@ -179,6 +252,15 @@ class AppTree:
             return repr(o)
 
         return json.dumps(asdict(self), default=_default, indent=indent)
+
+    def to_ascii(self) -> str:
+        """Pretty-print the CLI tree in ASCII format."""
+        title = self.name
+        if self.root.help:
+            title += f" — {self.root.help}"  # what about short_help
+        lines = [title]
+        lines.extend(self.root.to_ascii(prefix=""))
+        return "\n".join(lines)
 
     @classmethod
     def from_app_or_command(
@@ -224,87 +306,3 @@ class AppTree:
         root = CommandNode.from_command(click_cmd)
         app_name = name or click_cmd.name or "app"
         return AppTree(name=app_name, root=root)
-
-
-# =======================
-# ASCII rendering helpers
-# =======================
-
-
-def _fmt_option(o: OptionNode) -> str:
-    flag_str = ", ".join(o.flags) if o.flags else f"--{o.name.replace('_', '-')}"
-    type_str = "" if o.is_flag else f" <{o.type}>"
-    extras: list[str] = []
-    if o.multiple:
-        extras.append("multiple")
-    if o.required:
-        extras.append("required")
-    if o.choices:
-        extras.append("choices=" + "|".join(map(str, o.choices)))
-    if o.nargs not in (None, 1):
-        extras.append(f"nargs={o.nargs}")
-    if o.envvar:
-        extras.append(f"env={o.envvar}")
-    if o.default not in (None, (), []):
-        try:
-            extras.append(f"default={json.dumps(o.default)}")
-        except TypeError:
-            extras.append(f"default={o.default!r}")
-    meta = f" [{' ,'.join(extras)}]" if extras else ""
-    help_part = f" — {o.help}" if o.help else ""
-    return f"{flag_str}{type_str}{meta}{help_part}"
-
-
-def _fmt_argument(a: ArgumentNode) -> str:
-    core = f"<{a.name}:{a.type}>"
-    extras: list[str] = []
-    if a.required:
-        extras.append("required")
-    if a.nargs not in (None, 1):
-        extras.append(f"nargs={a.nargs if a.nargs != -1 else '*'}")
-    if a.default not in (None, (), []):
-        try:
-            extras.append(f"default={json.dumps(a.default)}")
-        except TypeError:
-            extras.append(f"default={a.default!r}")
-    meta = f" [{' ,'.join(extras)}]" if extras else ""
-    return f"{core}{meta}"
-
-
-def _render_command_children(cmd: CommandNode, prefix: str) -> list[str]:
-    """
-    Return lines to render children of a command node.
-
-    Order: positional arguments, options, then subcommands.
-    """
-    items: list[tuple[str, object]] = []
-    items.extend(("arg", _fmt_argument(a)) for a in cmd.arguments)
-    items.extend(("opt", _fmt_option(o)) for o in cmd.options)
-    items.extend(("node", sc) for sc in cmd.subcommands)
-
-    lines: list[str] = []
-    for idx, (kind, payload) in enumerate(items):
-        is_last = idx == (len(items) - 1)
-        connector = "│ " if kind == "opt" else ("└── " if is_last else "├──")
-        cont_prefix = prefix + ("    " if is_last else "│   ")
-        if kind in ("arg", "opt"):
-            lines.append(prefix + connector + str(payload))
-        else:
-            sc: CommandNode = payload  # type: ignore[assignment]
-            head = sc.name
-            detail = sc.short_help or sc.help
-            if detail:
-                head += f" — {detail}"
-            lines.append(prefix + connector + head)
-            lines.extend(_render_command_children(sc, cont_prefix))
-    return lines
-
-
-def render_ascii(tree: AppTree) -> str:
-    """Pretty-print the CLI tree in ASCII format."""
-    title = tree.name
-    if tree.root.help:
-        title += f" — {tree.root.help}"
-    lines = [title]
-    lines.extend(_render_command_children(tree.root, prefix=""))
-    return "\n".join(lines)
