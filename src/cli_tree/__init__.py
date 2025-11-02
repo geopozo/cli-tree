@@ -283,23 +283,23 @@ def _render_command_children(cmd: CommandNode, prefix: str) -> list[str]:
     Order: positional arguments, options, then subcommands.
     """
     items: list[tuple[str, object]] = []
-    items.extend(("leaf", _fmt_argument(a)) for a in cmd.arguments)
-    items.extend(("leaf", _fmt_option(o)) for o in cmd.options)
+    items.extend(("arg", _fmt_argument(a)) for a in cmd.arguments)
+    items.extend(("opt", _fmt_option(o)) for o in cmd.options)
     items.extend(("node", sc) for sc in cmd.subcommands)
 
     lines: list[str] = []
     for idx, (kind, payload) in enumerate(items):
         is_last = idx == (len(items) - 1)
-        connector = "└── " if is_last else "├── "
+        connector = "│ " if kind == "opt" else ("└── " if is_last else "├──")
         cont_prefix = prefix + ("    " if is_last else "│   ")
-        if kind == "leaf":
+        if kind in ("arg", "opt"):
             lines.append(prefix + connector + str(payload))
         else:
             sc: CommandNode = payload  # type: ignore[assignment]
             head = sc.name
             detail = sc.short_help or sc.help
             if detail:
-                head += f" - {detail}"
+                head += f" — {detail}"
             lines.append(prefix + connector + head)
             lines.extend(_render_command_children(sc, cont_prefix))
     return lines
@@ -309,7 +309,7 @@ def render_ascii(tree: AppTree) -> str:
     """Pretty-print the CLI tree in ASCII format."""
     title = tree.name
     if tree.root.help:
-        title += f" - {tree.root.help}"
+        title += f" — {tree.root.help}"
     lines = [title]
     lines.extend(_render_command_children(tree.root, prefix=""))
     return "\n".join(lines)
