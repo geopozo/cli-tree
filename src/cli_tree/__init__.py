@@ -10,14 +10,25 @@ import click
 import typer
 from rich.console import Console
 
-if TYPE_CHECKING:  # Only for type hints; doesn't force Typer at import time.
+if TYPE_CHECKING:
     from typing import Any
 
 console = Console()
 
-# ============
-# Data models
-# ============
+
+def _get_type_name(opt_type: Any) -> str:
+    name = getattr(opt_type, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    return type(opt_type).__name__
+
+
+def _coalesce_envvar(envvar: Any) -> str | None:
+    if envvar is None:
+        return None
+    if isinstance(envvar, (list, tuple)):
+        return ",".join(str(x) for x in envvar)
+    return str(envvar)
 
 
 @dataclass
@@ -44,6 +55,32 @@ class OptionNode:
     envvar: str | None = None
     metavar: str | None = None
 
+    @classmethod
+    def from_option(cls, opt: click.Option) -> OptionNode:
+        """Create an `OptionNode` from a `click.Option`."""
+        flags = list(getattr(opt, "opts", []) or [])
+        secondary = list(getattr(opt, "secondary_opts", []) or [])
+        flags.extend(secondary)
+
+        choices = None
+        if hasattr(opt.type, "choices"):
+            choices = list(opt.type.choices)  # type: ignore[attr-defined]
+
+        return OptionNode(
+            name=cast("str", opt.name),
+            flags=flags,
+            type=_get_type_name(opt.type),
+            required=bool(getattr(opt, "required", False)),
+            multiple=bool(getattr(opt, "multiple", False)),
+            is_flag=bool(getattr(opt, "is_flag", False)),
+            nargs=int(getattr(opt, "nargs", 1) or 1),
+            default=getattr(opt, "default", None),
+            help=getattr(opt, "help", None),
+            envvar=_coalesce_envvar(getattr(opt, "envvar", None)),
+            metavar=getattr(opt, "metavar", None),
+            choices=choices,
+        )
+
 
 @dataclass
 class ArgumentNode:
@@ -56,6 +93,18 @@ class ArgumentNode:
     required: bool = True
     nargs: int = 1
     metavar: str | None = None
+
+    @classmethod
+    def from_argument(cls, arg: click.Argument) -> ArgumentNode:
+        """Create an `ArgumentNode` from a `click.Argument`."""
+        return ArgumentNode(
+            name=cast("str", arg.name),
+            type=_get_type_name(arg.type),
+            required=bool(getattr(arg, "required", True)),
+            nargs=int(getattr(arg, "nargs", 1) or 1),
+            default=getattr(arg, "default", None),
+            metavar=getattr(arg, "metavar", None),
+        )
 
 
 @dataclass
@@ -71,6 +120,48 @@ class CommandNode:
     options: list[OptionNode] = field(default_factory=list)
     arguments: list[ArgumentNode] = field(default_factory=list)
     subcommands: list[CommandNode] = field(default_factory=list)
+
+    @classmethod
+    def from_command(
+        cls,
+        cmd: click.Command,
+        parent_ctx: click.Context | None = None,
+    ) -> CommandNode:
+        """Create an `CommandNode` from a `click.Command`."""
+        ctx = click.Context(cmd, info_name=cmd.name, parent=parent_ctx)
+
+        options: list[OptionNode] = []
+        arguments: list[ArgumentNode] = []
+        for p in getattr(cmd, "params", []) or []:
+            if isinstance(p, click.Option):
+                options.append(OptionNode.from_option(p))
+            elif isinstance(p, click.Argument):
+                arguments.append(ArgumentNode.from_argument(p))
+
+        subs: list[CommandNode] = []
+
+        if isinstance(cmd, click.Group):
+            try:
+                names = cmd.list_commands(ctx) or []
+            except TypeError:
+                # Some custom MultiCommands may not require ctx
+                names = cmd.list_commands(None) or []  # type: ignore[reportArgumentType]
+            for name in names:
+                sub = cmd.get_command(ctx, name)  # may return None for dynamic commands
+                if sub is None:
+                    continue
+                subs.append(cls.from_command(sub, parent_ctx=ctx))
+
+        return CommandNode(
+            name=cmd.name or "root",
+            chainable=getattr(cmd, "chain", False),
+            help=getattr(cmd, "help", None),
+            short_help=getattr(cmd, "short_help", None),
+            hidden=bool(getattr(cmd, "hidden", False)),
+            options=options,
+            arguments=arguments,
+            subcommands=subs,
+        )
 
 
 @dataclass
@@ -91,144 +182,50 @@ class AppTree:
 
         return json.dumps(asdict(self), default=_default, indent=indent)
 
+    @classmethod
+    def from_app_or_command(
+        cls,
+        app: click.Command | typer.Typer,
+        name: str | None = None,
+    ) -> AppTree:
+        """
+        Build a typed tree from a Typer() instance or a click command/group.
 
-# ========================
-# Extraction / Introspection
-# ========================
+        Parameters
+        ----------
+        app : typer.Typer | click.Command
+            A Typer application object (preferred) or a click command/group.
+        name : str | None
+            Override the name of the command in the tree (useful if first
+            command and coming from a "project.scripts" entrypoint). Default
+            `None`.
 
+        Returns
+        -------
+        AppTree
+            The full typed tree.
 
-def _opt_type_name(opt_type: Any) -> str:
-    name = getattr(opt_type, "name", None)
-    if isinstance(name, str) and name:
-        return name
-    return type(opt_type).__name__
+        """
+        if isinstance(app, click.Command):
+            click_cmd = app
+        elif hasattr(app, "to_click_command"):  # Typer >= 0.9
+            click_cmd = app.to_click_command()  # type: ignore[attr-defined]
+        else:  # maybe older Typer?
+            try:
+                # Fallback: older Typer
+                from typer.main import get_command  # noqa: PLC0415
 
+                click_cmd = get_command(app)
+                ### type: ignore[arg-type]
+            except Exception as e:  # pragma: no cover
+                raise TypeError(
+                    "Expected a click.Command/Group or a Typer app. "
+                    "Could not convert the given object.",
+                ) from e
 
-def _coalesce_envvar(envvar: Any) -> str | None:
-    if envvar is None:
-        return None
-    if isinstance(envvar, (list, tuple)):
-        return ",".join(str(x) for x in envvar)
-    return str(envvar)
-
-
-def _extract_option(opt: click.Option) -> OptionNode:
-    flags = list(getattr(opt, "opts", []) or [])
-    secondary = list(getattr(opt, "secondary_opts", []) or [])
-    flags.extend(secondary)
-
-    choices = None
-    if hasattr(opt.type, "choices"):
-        choices = list(opt.type.choices)  # type: ignore[attr-defined]
-
-    return OptionNode(
-        name=cast("str", opt.name),
-        flags=flags,
-        type=_opt_type_name(opt.type),
-        required=bool(getattr(opt, "required", False)),
-        multiple=bool(getattr(opt, "multiple", False)),
-        is_flag=bool(getattr(opt, "is_flag", False)),
-        nargs=int(getattr(opt, "nargs", 1) or 1),
-        default=getattr(opt, "default", None),
-        help=getattr(opt, "help", None),
-        envvar=_coalesce_envvar(getattr(opt, "envvar", None)),
-        metavar=getattr(opt, "metavar", None),
-        choices=choices,
-    )
-
-
-def _extract_argument(arg: click.Argument) -> ArgumentNode:
-    return ArgumentNode(
-        name=cast("str", arg.name),
-        type=_opt_type_name(arg.type),
-        required=bool(getattr(arg, "required", True)),
-        nargs=int(getattr(arg, "nargs", 1) or 1),
-        default=getattr(arg, "default", None),
-        metavar=getattr(arg, "metavar", None),
-    )
-
-
-def _build_command_node(
-    cmd: click.Command,
-    parent_ctx: click.Context | None = None,
-) -> CommandNode:
-    ctx = click.Context(cmd, info_name=cmd.name, parent=parent_ctx)
-
-    options: list[OptionNode] = []
-    arguments: list[ArgumentNode] = []
-    for p in getattr(cmd, "params", []) or []:
-        if isinstance(p, click.Option):
-            options.append(_extract_option(p))
-        elif isinstance(p, click.Argument):
-            arguments.append(_extract_argument(p))
-
-    subs: list[CommandNode] = []
-
-    if isinstance(cmd, click.Group):
-        try:
-            names = cmd.list_commands(ctx) or []
-        except TypeError:
-            # Some custom MultiCommands may not require ctx
-            names = cmd.list_commands(None) or []  # type: ignore[reportArgumentType]
-        for name in names:
-            sub = cmd.get_command(ctx, name)  # may return None for dynamic commands
-            if sub is None:
-                continue
-            subs.append(_build_command_node(sub, parent_ctx=ctx))
-
-    return CommandNode(
-        name=cmd.name or "root",
-        chainable=getattr(cmd, "chain", False),
-        help=getattr(cmd, "help", None),
-        short_help=getattr(cmd, "short_help", None),
-        hidden=bool(getattr(cmd, "hidden", False)),
-        options=options,
-        arguments=arguments,
-        subcommands=subs,
-    )
-
-
-def _to_click_command(app_or_command: Any) -> click.Command:
-    """Accept a Typer() instance *or* an already-built click command/group."""
-    if isinstance(app_or_command, click.Command):
-        return app_or_command
-
-    # Typer >= 0.9 exposes .to_click_command();
-    # earlier versions use typer.main.get_command
-    if hasattr(app_or_command, "to_click_command"):
-        return app_or_command.to_click_command()  # type: ignore[attr-defined]
-
-    try:
-        # Fallback: older Typer
-        from typer.main import get_command  # noqa: PLC0415
-
-        return get_command(app_or_command)  # type: ignore[arg-type]
-    except Exception as e:  # pragma: no cover
-        raise TypeError(
-            "Expected a click.Command/Group or a Typer app. "
-            "Could not convert the given object.",
-        ) from e
-
-
-def build_app_tree(app: Any) -> AppTree:
-    """
-    Build a typed tree from a Typer() instance or a click command/group.
-
-    Parameters
-    ----------
-    app : typer.Typer | click.Command
-        A Typer application object (preferred) or a click command/group.
-
-    Returns
-    -------
-    AppTree
-        The full typed tree.
-
-    """
-    click_cmd = _to_click_command(app)
-    root = _build_command_node(click_cmd)
-    app_name = click_cmd.name or "app"
-    return AppTree(name=app_name, root=root)
+        root = CommandNode.from_command(click_cmd)
+        app_name = name or click_cmd.name or "app"
+        return AppTree(name=app_name, root=root)
 
 
 # =======================
@@ -333,7 +330,7 @@ def eager_printer_callback(
         or ctx.get_parameter_source(_n) == click.core.ParameterSource.DEFAULT
     ):
         return
-    tree = build_app_tree(ctx.command)
+    tree = AppTree.from_app_or_command(ctx.command)
     if val == "ascii":
         console.print(render_ascii(tree))
     elif val == "json":
