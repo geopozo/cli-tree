@@ -12,7 +12,7 @@ __pycache__
 .venv
 
 # Artifacts from Build
-src/js/build
+build/
 test-results*
 
 # avoid ignore .gitkeep
