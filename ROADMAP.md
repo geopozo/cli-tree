@@ -7,6 +7,6 @@
   - [ ] Also parse for script entrypoints and list w/ docs if they exist
   - [ ] Parse script entry points for typer behavior
   - [ ] Inspect an install packet by importname
-  - [ ] Support just click
-- [ ] Support just argparse?
 - [ ] Build in HTML renderer
+- [ ] Provide shortcuts from click like we do typer
+- [ ] Build in support for argparse
