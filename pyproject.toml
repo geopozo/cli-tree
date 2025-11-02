@@ -27,6 +27,11 @@ maintainers = [
 Homepage = "https://github.com/geopozo/logistro"
 Repository = "https://github.com/geopozo/logistro"
 
+[project.optional-dependencies]
+typer = [
+    "typer>=0.20.0",
+]
+
 [dependency-groups]
 dev = [
     "pytest-xdist",
@@ -88,3 +93,7 @@ help = "Run test by test, slowly, quitting after first error"
 [tool.poe.tasks.filter-test]
 cmd = "pytest -W error -vvvx -rA"
 help = "Run any/all tests one by one with basic settings: can include filename and -k filters"
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
