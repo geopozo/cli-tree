@@ -14,7 +14,9 @@ dynamic = ["version"]
 description = "Print out trees of CLI apis"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "rich>=14.2.0",
+]
 license = { "file" = "LICENSE" }
 authors = [
   {name = "Andrew Pikul", email="ajpikul@gmail.com"},

@@ -8,10 +8,12 @@ from typing import TYPE_CHECKING, cast
 
 import click
 import typer
+from rich.console import Console
 
 if TYPE_CHECKING:  # Only for type hints; doesn't force Typer at import time.
     from typing import Any
 
+console = Console()
 
 # ============
 # Data models
@@ -313,24 +315,40 @@ def render_ascii(tree: AppTree) -> str:
     return "\n".join(lines)
 
 
-def printer_callback(
+def eager_printer_callback(
     ctx: click.Context,
-    _help_tree: str = typer.Option(
-        None,
-        "--help-tree",
-        help="Output a tree of all possible arguments",
-        case_sensitive=False,
-        show_choices=True,
-        click_type=click.Choice(["json", "ascii"], case_sensitive=False),
-        is_eager=True,
-    ),
+    _param: click.Option,
+    val: str | None,
 ):
-    """A typer callback you can set to give a --helper command."""  # noqa: D401
-    if _help_tree:
-        tree = build_app_tree(ctx.command)
-        if _help_tree == "ascii":
-            print(render_ascii(tree))  # noqa: T201
-            ctx.exit(0)
-        elif _help_tree == "json":
-            print(tree.to_json())  # noqa: T201
-            ctx.exit(0)
+    """
+    The actual typer callback to build the command tree.
+
+    It is assigned as a callback of an option of the parent callback of the main
+    typer app.
+
+    See `def app_callback(...)` to see how it is used.
+    """  # noqa: D401
+    if (
+        not (_n := _param.name)
+        or ctx.get_parameter_source(_n) == click.core.ParameterSource.DEFAULT
+    ):
+        return
+    tree = build_app_tree(ctx.command)
+    if val == "ascii":
+        console.print(render_ascii(tree))
+    elif val == "json":
+        console.print(tree.to_json())
+    ctx.exit()
+
+
+help_tree_option = typer.Option(
+    "ascii",
+    "--help-tree",
+    is_eager=True,
+    callback=eager_printer_callback,
+    help="Output a tree of all possible arguments",
+    case_sensitive=False,
+    show_choices=True,
+    show_default=False,
+    click_type=click.Choice(["json", "ascii"], case_sensitive=False),
+)
