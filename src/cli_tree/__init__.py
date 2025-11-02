@@ -9,13 +9,13 @@ if TYPE_CHECKING:
     import click
     import typer
 
-with_click = False
-if with_typer := bool(find_spec("typer")):
+_with_click = False
+if _with_typer := bool(find_spec("typer")):
     import typer
 
-    with_click = True  # typer implies click
+    _with_click = True  # typer implies click
 
-if with_click or (with_click := bool(find_spec("click"))):
+if _with_click or (_with_click := bool(find_spec("click"))):
     import click
 
     from .click_tree import AppTree
@@ -28,15 +28,15 @@ __all__ = [
 ]
 
 # ruff: noqa: PYI056 Not all typers support __all__.remove()
-if not with_typer:
+if not _with_typer:
     __all__.remove("help_tree_option")
     __all__.remove("eager_printer_callback")
-    if not with_click:
+    if not _with_click:
         __all__.remove("AppTree")
 
 _console = Console()
 
-if with_typer:
+if _with_typer:
 
     def eager_printer_callback(
         ctx: click.Context,
