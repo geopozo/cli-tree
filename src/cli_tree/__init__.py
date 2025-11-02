@@ -4,7 +4,7 @@ import click
 import typer
 from rich.console import Console
 
-from .typer_tree import AppTree
+from .click_tree import AppTree
 
 _console = Console()
 
