@@ -30,19 +30,19 @@ class OptionNode:
         default_factory=list,
         metadata={"doc": "All option strings, e.g. ['-v', '--verbose']."},
     )
+    help: str | None = None
     type: str = field(
         default="string",
         metadata={"doc": "Click type name, e.g. 'int', 'string', 'choice'."},
     )
+    choices: list[str] | None = None
+    default: Any = None
     required: bool = False
     multiple: bool = False
     is_flag: bool = False
     nargs: int = 1
-    default: Any = None
-    help: str | None = None
     envvar: str | None = None
     metavar: str | None = None
-    choices: list[str] | None = None
 
 
 @dataclass
@@ -52,9 +52,9 @@ class ArgumentNode:
     kind: str = field(init=False, default="argument")
     name: str = field(metadata={"doc": "Argument name."})
     type: str = field(default="string")
+    default: Any = None
     required: bool = True
     nargs: int = 1
-    default: Any = None
     metavar: str | None = None
 
 
@@ -66,11 +66,11 @@ class CommandNode:
     name: str = field(metadata={"doc": "Command name."})
     help: str | None = None
     short_help: str | None = None
+    chainable: bool = False
     hidden: bool = False
     options: list[OptionNode] = field(default_factory=list)
     arguments: list[ArgumentNode] = field(default_factory=list)
     subcommands: list[CommandNode] = field(default_factory=list)
-    chainable: bool = False
 
 
 @dataclass
