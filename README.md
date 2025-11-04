@@ -3,7 +3,7 @@
 Note: Currently only supports typer (and therefore click, but manually).
 
 cli-tree allows you to print out all the commands, subcommands, and help for
-your cli interface as a tree.
+your cli interface as a tree (json or ascii).
 
 This allows for easy inspection and version tracking.
 
@@ -29,7 +29,7 @@ def _cb(help_tree=cli_tree.help_tree_option):
 ```python
 from cli_tree import AppTree
 
-tree = AppTree.from_app_or_command(my_click_or_yper_object)
+tree = AppTree.from_app_or_command(my_click_or_typer_object)
 print(tree.to_json())
 print(tree.to_ascii())
 ```
