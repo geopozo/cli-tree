@@ -34,12 +34,18 @@ typer = [
     "typer>=0.20.0",
 ]
 
+[project.scripts]
+cli-tree-click-fixture = "cli_tree.click_fixture_cli:cli"
+cli-tree-typer-fixture = "cli_tree.typer_fixture_cli:main_entry"
+
 [dependency-groups]
 dev = [
     "pytest-xdist",
     "pytest>=8.3.4",
     "poethepoet>=0.30.0",
     "pyright>=1.1.406",
+    "click>=8.1.7",
+    "typer>=0.15.1",
 ]
 
 # uv doens't allow dependency groups to have separate python requirements
