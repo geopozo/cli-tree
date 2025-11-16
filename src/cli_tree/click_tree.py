@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import enum
 import json
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, cast
@@ -27,6 +28,35 @@ def _coalesce_envvar(envvar: Any) -> str | None:
     if isinstance(envvar, (list, tuple)):
         return ",".join(str(x) for x in envvar)
     return str(envvar)
+
+
+def _strip_sentinel_default(value: Any) -> Any:
+    """Hide Typer/Click sentinel objects that indicate "no default"."""
+
+    # Typer exports an ``enum.Enum`` subclass literally named ``Sentinel`` for
+    # defaults that should not appear to users. When the Typer command is
+    # converted into Click, that sentinel bubbles through to ``option.default``
+    # and would otherwise show up as ``default=Sentinel.DEFAULT`` in the ASCII
+    # tree.
+
+    if isinstance(value, enum.Enum) and value.__class__.__name__ == "Sentinel":
+        return None
+    return value
+
+
+def _format_help_text(*values: str | None) -> str:
+    """Coalesce multiple help/short-help strings into a single line."""
+
+    details: list[str] = []
+    seen: set[str] = set()
+    for entry in values:
+        if not entry:
+            continue
+        normalized = " ".join(entry.split())
+        if normalized and normalized not in seen:
+            details.append(normalized)
+            seen.add(normalized)
+    return " · ".join(details)
 
 
 @dataclass
@@ -72,7 +102,7 @@ class OptionNode:
             multiple=bool(getattr(opt, "multiple", False)),
             is_flag=bool(getattr(opt, "is_flag", False)),
             nargs=int(getattr(opt, "nargs", 1) or 1),
-            default=getattr(opt, "default", None),
+            default=_strip_sentinel_default(getattr(opt, "default", None)),
             help=getattr(opt, "help", None),
             envvar=_coalesce_envvar(getattr(opt, "envvar", None)),
             metavar=getattr(opt, "metavar", None),
@@ -84,7 +114,8 @@ class OptionNode:
         flag_str = (
             ", ".join(self.flags) if self.flags else f"--{self.name.replace('_', '-')}"
         )
-        type_str = "" if self.is_flag else f" <{self.type}>"
+        placeholder = self.metavar or self.name.upper()
+        type_str = "" if self.is_flag else f" <{placeholder}:{self.type}>"
         extras: list[str] = []
         if self.multiple:
             extras.append("multiple")
@@ -101,8 +132,9 @@ class OptionNode:
                 extras.append(f"default={json.dumps(self.default)}")
             except TypeError:
                 extras.append(f"default={self.default!r}")
-        meta = f" [{' ,'.join(extras)}]" if extras else ""
-        help_part = f" — {self.help}" if self.help else ""
+        meta = f" [{', '.join(extras)}]" if extras else ""
+        help_text = _format_help_text(self.help)
+        help_part = f" — {help_text}" if help_text else ""
         return f"{flag_str}{type_str}{meta}{help_part}"
 
 
@@ -126,24 +158,35 @@ class ArgumentNode:
             type=_get_type_name(arg.type),
             required=bool(getattr(arg, "required", True)),
             nargs=int(getattr(arg, "nargs", 1) or 1),
-            default=getattr(arg, "default", None),
+            default=_strip_sentinel_default(getattr(arg, "default", None)),
             metavar=getattr(arg, "metavar", None),
         )
 
     def __str__(self) -> str:  # should respect metavar
         """Return ArgumentNode as string."""
-        core = f"<{self.name}:{self.type}>"
-        extras: list[str] = []
-        if self.required:
-            extras.append("required")
+
+        label = self.metavar or self.name.upper()
+        base = f"{label}:{self.type}"
         if self.nargs not in (None, 1):
-            extras.append(f"nargs={self.nargs if self.nargs != -1 else '*'}")
+            if self.nargs == -1:
+                base = f"{base} || ..."
+            else:
+                base = " || ".join(base for _ in range(self.nargs))
+        opener, closer = ("{", "}") if self.required else ("[", "]")
+        core = f"{opener}{base}{closer}"
+        extras: list[str] = []
+        if not self.required:
+            extras.append("optional")
+        if self.nargs not in (None, 1):
+            extras.append(
+                f"nargs={'*' if self.nargs == -1 else self.nargs}"
+            )
         if self.default not in (None, (), []):
             try:
                 extras.append(f"default={json.dumps(self.default)}")
             except TypeError:
                 extras.append(f"default={self.default!r}")
-        meta = f" [{' ,'.join(extras)}]" if extras else ""
+        meta = f" [{', '.join(extras)}]" if extras else ""
         return f"{core}{meta}"
 
 
@@ -206,7 +249,7 @@ class CommandNode:
     def __str__(self) -> str:
         """Return Command as string."""
         head = self.name
-        detail = self.short_help or self.help  # don't I want to print long help?
+        detail = _format_help_text(self.short_help, self.help)
         if detail:
             head += f" — {detail}"
         return head
@@ -255,9 +298,10 @@ class AppTree:
 
     def to_ascii(self) -> str:
         """Pretty-print the CLI tree in ASCII format."""
-        title = self.name
-        if self.root.help:
-            title += f" — {self.root.help}"  # what about short_help
+        title = f"[bold]{self.name}[/bold]"
+        detail = _format_help_text(self.root.short_help, self.root.help)
+        if detail:
+            title += f" — {detail}"
         lines = [title]
         lines.extend(self.root.to_ascii(prefix=""))
         return "\n".join(lines)
