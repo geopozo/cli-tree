@@ -33,3 +33,20 @@ tree = AppTree.from_app_or_command(my_click_or_typer_object)
 print(tree.to_json())
 print(tree.to_ascii())
 ```
+
+## Bonus: Rich Development
+
+For developing rich output, I recommend writing a sample (so mock the output)
+and have it rendered automatically with
+
+```bash
+# Windows compatible:
+
+watchexec -w FILENAME -r -c -- uv run FILENAME
+
+# Linux:
+echo FILENAME | entr -rc uv run FILENAME
+
+```
+
+I run those commands in an embedded terminal in my text editor.
