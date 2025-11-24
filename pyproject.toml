@@ -34,6 +34,9 @@ typer = [
     "typer>=0.20.0",
 ]
 
+[project.scripts]
+cli_tree = "cli_tree.find_scripts:cli"
+
 [dependency-groups]
 dev = [
     "pytest-xdist",
