@@ -42,17 +42,6 @@ dev = [
     "pyright>=1.1.406",
 ]
 
-# uv doens't allow dependency groups to have separate python requirements
-# it resolves everything all at once
-# this group we need to require higher python
-# and only resolve if explicitly asked for
-
-#docs = [
-#    "mkquixote @ git+ssh://git@github.com/geopozo/mkquixote; python_version >= '3.11'",
-#    "mkdocs>=1.6.1",
-#    "mkdocs-material>=9.5.49",
-#]
-
 [tool.ruff.lint]
 select = ["ALL"]
 ignore = [
