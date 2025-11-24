@@ -113,9 +113,8 @@ def _patch(json):  # logic could be pulled into submod and used again in __init_
     if _with_click or (_with_click := bool(find_spec("click"))):
         import click  # noqa: PLC0415 import errors: top
 
-        click.core.BaseCommand.__call__ = partial(  # type: ignore[reportAttributeAccessIssue]
-            _fake_cmd_or_app,
-            json,
+        click.core.BaseCommand.__call__ = (  # type: ignore[reportAttributeAccessIssue]
+            partial(_fake_cmd_or_app, json)
         )
 
 
