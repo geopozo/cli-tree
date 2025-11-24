@@ -5,15 +5,19 @@ from __future__ import annotations
 import inspect
 import sys
 from dataclasses import dataclass
-from importlib import import_module
+from functools import partial
 from importlib.metadata import distribution
+from importlib.util import find_spec
 from typing import TYPE_CHECKING
 
 from rich.console import Console
 from rich.segment import Segments
 from rich.syntax import Syntax
 
+from cli_tree import AppTree
+
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from typing import Any
 
 _c = Console()
@@ -23,8 +27,8 @@ def _print_help():
     out = """
 USAGE
     cli_tree --help                                   display this help and exit
-    cli_tree list <package> [--long]                  list entrypoints
-    cli_tree tree <package> <entrypoint> [--json]     print CLI tree
+    cli_tree list <package> [-l|--long]               list entrypoints
+    cli_tree tree <package> <entrypoint> [-j|--json]  print CLI tree
 
 
 DESCRIPTION
@@ -39,34 +43,83 @@ DESCRIPTION
 
 
 # ruff: noqa: PLR2004 Function has lots of magic values.
+# we don't use typer or click for CLI because we modify those imports
 def cli():
     """Process the user's CLI input."""
-    if len(sys.argv) < 3:
+    if (nargs := len(sys.argv)) < 3:
         _print_help()
+
+    _dist = sys.argv[2]
+
     match sys.argv[1]:
         case "list":
-            short = True  # default, silence linter
-            if len(sys.argv) == 4:
+            short = True
+            if len(sys.argv) == 4 and sys.argv[3] in ("-l", "--long"):
                 short = False
-            elif len(sys.argv) == 3:
-                short = True
-            else:
+            elif len(sys.argv) != 3:
                 _print_help()
-            _dist = sys.argv[2]
             eps = get_entrypoints(_dist)
             for _e in eps.values():
                 _e.print(short=short)
 
         case "tree":
-            # patch typer/click
-            # get entry points
-            # call it?
-            ...
+            json = False
+            if nargs == 5 and sys.argv[4] in ("-j", "--json"):
+                json = True
+            elif nargs != 4:
+                _print_help()
+            _patch(json)
+            ep = get_entrypoints(_dist).get(sys.argv[3], None)
+            if not ep:
+                raise KeyError(
+                    f"Could not find {ep} in entrypoints. Check `cli_tree list`.",
+                )
+            ep.obj()
         case _:
             _print_help()
 
 
-class EntryPointError(RuntimeError):
+def _fake_run(json, fn):
+    import typer  # noqa: PLC0415 not at top, not formatted
+
+    _cli = typer.Typer()
+    _cli.command()(fn)
+    tree = AppTree.from_app_or_command(_cli)
+    if json:
+        _c.print(tree.to_json())
+    else:
+        _c.print(tree.to_ascii())
+
+
+def _fake_cmd_or_app(json, obj, *_args, **_kwargs):
+    tree = AppTree.from_app_or_command(obj)
+    if json:
+        _c.print(tree.to_json())
+    else:
+        _c.print(tree.to_ascii())
+
+
+def _patch(json):  # logic could be pulled into submod and used again in __init__
+    _with_click = False
+    if _with_typer := bool(find_spec("typer")):
+        import typer  # noqa: PLC0415, import errors: top
+
+        typer.run = partial(_fake_run, json)
+        typer.Typer.__call__ = partial(  # type: ignore[reportAttributeAccessIssue]
+            _fake_cmd_or_app,
+            json,
+        )
+
+    if _with_click or (_with_click := bool(find_spec("click"))):
+        import click  # noqa: PLC0415 import errors: top
+
+        click.core.BaseCommand.__call__ = partial(  # type: ignore[reportAttributeAccessIssue]
+            _fake_cmd_or_app,
+            json,
+        )
+
+
+class EntryPointError(RuntimeError):  # should be top
     """An error if an entry point couldn't be loaded."""
 
     def __init__(self, ep, *args, **kwargs):
@@ -75,43 +128,14 @@ class EntryPointError(RuntimeError):
         super().__init__(msg, *args, **kwargs)
 
 
-# from chat cpt, no idea how rich segments work
-# also, line counts aren't accurate
-def _print_short(
-    syntax: Syntax,
-    top: int = 5,
-    bottom: int = 5,
-):
-    lines = list(_c.render_lines(syntax, pad=False))
-
-    total = len(lines)
-
-    # Easy case: just print the syntax normally
-    if total <= top + bottom:
-        _c.print(syntax)
-        return
-
-    # Convert list[list[Segment]] → Segments object for printing
-    def seg(lineslice):
-        return Segments([seg for line in lineslice for seg in line])
-
-    # TOP
-    _c.print(seg(lines[:top]))
-
-    # Separator — plain rich text, not styled code
-    _c.print("[dim]   (… omitted …)[/dim]")
-
-    # BOTTOM
-    _c.print(seg(lines[-(bottom):]))
-
-
 @dataclass
-class EntryPoint:
+class EntryPoint:  # should be top
     """Represent information about an entrypoint and pretty prints."""
 
     name: str
     value: str
     kind: type[Any]
+    obj: Callable[..., Any]
     signature: str
     doc: str
     source: str
@@ -134,7 +158,7 @@ class EntryPoint:
 
 
 # this will at some point (distribution()? load()?) import the module
-def get_entrypoints(dist):
+def get_entrypoints(dist):  # clasmethod to above + simpler list
     """List and process a packages entrypoints."""
     _d = distribution(dist)
     entry_points = {}
@@ -157,6 +181,7 @@ def get_entrypoints(dist):
             name=_name,
             value=_value,
             kind=_type,
+            obj=_obj,
             signature=_sig,
             doc=_doc,
             source=_source,
@@ -165,53 +190,23 @@ def get_entrypoints(dist):
     return entry_points
 
 
-_scrap = '''
-def _iter_script_entrypoints(data):
-    # PEP 621: [project.scripts]
-    project = data.get("project") or {}
+# from chat cpt, no idea how rich segments work
+# also, line counts aren't accurate
+def _print_short(  # utils file or something
+    syntax: Syntax,
+    top: int = 5,
+    bottom: int = 5,
+):
+    lines = list(_c.render_lines(syntax, pad=False))
+    total = len(lines)
 
-    scripts = project.get("scripts") or {}
-    for name, target in scripts.items():
-        yield name, target
+    if total <= top + bottom:
+        _c.print(syntax)
+        return
 
-    # PEP 621: [project.entry-points."console_scripts"]
-    entry_points = project.get("entry-points") or {}
-    console_scripts = entry_points.get("console_scripts") or {}
-    for name, target in console_scripts.items():
-        yield name, target
+    def seg(lineslice):
+        return Segments([seg for line in lineslice for seg in line])
 
-    # Poetry: [tool.poetry.scripts]
-    tool = data.get("tool") or {}
-    poetry = tool.get("poetry") or {}
-    poetry_scripts = poetry.get("scripts") or {}
-    for name, target in poetry_scripts.items():
-        yield name, target
-
-
-def _load_entrypoint_target(value: str):
-    """
-    Given an entry point target string like 'pkg.mod:obj[extra1,extra2]',
-    import and return the referenced Python object.
-    """
-    # Strip extras: 'pkg.mod:obj[foo,bar]' -> 'pkg.mod:obj'
-    target = value.split("[", 1)[0].strip()
-
-    module_name, _, obj_path = target.partition(":")
-    if not module_name:
-        raise ValueError(f"Malformed entry point: {value!r}")
-
-    module = import_module(module_name)
-
-    if obj_path:
-        obj = module
-        for part in obj_path.split("."):
-            obj = getattr(obj, part)
-        return obj
-
-    # If there was no ":obj", try common attribute names
-    for candidate in ("app", "cli", "typer_app"):
-        if hasattr(module, candidate):
-            return getattr(module, candidate)
-
-    raise AttributeError(f"Can't resolve object for entry point {value!r}")
-'''
+    _c.print(seg(lines[:top]))
+    _c.print("[dim]   (… omitted …)[/dim]")
+    _c.print(seg(lines[-(bottom):]))
