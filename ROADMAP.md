@@ -1,8 +1,9 @@
 # Roadmap
 
 - [ ] To v1 release
-  - [ ] Patch Typer/Click
+  - [x] Patch Typer/Click
   - [ ] Improve Output colors
+    - [ ] Look @ codex PR
   - [ ] Change README to reflect new usage
   - [ ] Add GHAs
     - [ ] Test

@@ -306,3 +306,17 @@ class AppTree:
         root = CommandNode.from_command(click_cmd)
         app_name = name or click_cmd.name or "app"
         return AppTree(name=app_name, root=root)
+
+
+"""
+| Semantic element              | Typical Rich styling                            |
+| ----------------------------- | ----------------------------------------------- |
+| **Command name**              | `bold`                                          |
+| **Option flags**              | `bold cyan` (or yellow/blue depending on theme) |
+| **Arguments**                 | `green`                                         |
+| **Metavars** (like `<value>`) | `cyan`, sometimes dimmed                        |
+| **Default values**            | `dim`                                           |
+| **Section titles**            | `bold underline`                                |
+| **Descriptions**              | normal text                                     |
+| **Environment variables**     | `italic` or `cyan`                              |
+"""
