@@ -16,10 +16,12 @@ typer = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "click" },
     { name = "poethepoet" },
     { name = "pyright" },
     { name = "pytest" },
     { name = "pytest-xdist" },
+    { name = "typer" },
 ]
 
 [package.metadata]
@@ -31,10 +33,12 @@ provides-extras = ["typer"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "click", specifier = ">=8.1.7" },
     { name = "poethepoet", specifier = ">=0.30.0" },
     { name = "pyright", specifier = ">=1.1.406" },
     { name = "pytest", specifier = ">=8.3.4" },
     { name = "pytest-xdist" },
+    { name = "typer", specifier = ">=0.15.1" },
 ]
 
 [[package]]

@@ -35,6 +35,8 @@ typer = [
 ]
 
 [project.scripts]
+cli-tree-click-fixture = "cli_tree._fake_cli.click_fixture_cli:cli"
+cli-tree-typer-fixture = "cli_tree._fake_cli.typer_fixture_cli:main_entry"
 cli_tree = "cli_tree.find_scripts:cli"
 
 [dependency-groups]
@@ -43,6 +45,8 @@ dev = [
     "pytest>=8.3.4",
     "poethepoet>=0.30.0",
     "pyright>=1.1.406",
+    "click>=8.1.7",
+    "typer>=0.15.1",
 ]
 
 [tool.ruff.lint]

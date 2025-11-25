@@ -1,9 +1,10 @@
 # Roadmap
 
 - [ ] To v1 release
+  - [ ] `cli_tree tree cli_tree cli_tree` <-- recursion error
   - [x] Patch Typer/Click
   - [ ] Improve Output colors
-    - [ ] Look @ codex PR
+    - [x] Look @ codex PR
   - [ ] Change README to reflect new usage
   - [ ] Add GHAs
     - [ ] Test

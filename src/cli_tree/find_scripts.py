@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from rich.console import Console
 from rich.segment import Segments
 from rich.syntax import Syntax
+from rich.traceback import Traceback
 
 from cli_tree import AppTree
 
@@ -137,12 +138,23 @@ class EntryPoint:  # should be top
     obj: Callable[..., Any]
     signature: str
     doc: str
-    source: str
+    source: str | TypeError
 
     def print(self, *, short=True):
         """Print info about an entrypoint."""
         type_str = f"{self.kind.__module__}.{self.kind.__qualname__}"
-        _c.print(f"[b]{self.name}[/b] = {self.value} [i]({type_str})[/i]")
+        _c.print()
+        _c.print(f"[u b]{self.name}[/u b] = {self.value} [i]({type_str})[/i]")
+        if isinstance(self.source, Exception):
+            tb = Traceback.from_exception(
+                type(self.source),
+                self.source,
+                self.source.__traceback__,
+            )
+            tb.max_frames = 2  # arg didn't work
+            _c.print(tb)
+            _c.print()
+            return
         syntax = Syntax(
             self.source.strip(),
             "python",
@@ -174,7 +186,13 @@ def get_entrypoints(dist):  # clasmethod to above + simpler list
         _type = type(_obj)
         _sig = str(inspect.signature(_obj))
         _doc = _obj.__doc__
-        _source = inspect.getsource(_obj)
+        try:
+            _source = inspect.getsource(_obj)
+        except TypeError as e:
+            if hasattr(_obj, "callback"):
+                _source = inspect.getsource(_obj.callback)
+            else:
+                _source = e
 
         entry_points[_name] = EntryPoint(
             name=_name,
@@ -193,19 +211,23 @@ def get_entrypoints(dist):  # clasmethod to above + simpler list
 # also, line counts aren't accurate
 def _print_short(  # utils file or something
     syntax: Syntax,
-    top: int = 5,
-    bottom: int = 5,
+    top: int = 6,
+    bottom: int = 6,
 ):
     lines = list(_c.render_lines(syntax, pad=False))
     total = len(lines)
+    omitted = len(lines) - top - bottom
 
     if total <= top + bottom:
         _c.print(syntax)
-        return
+    else:
 
-    def seg(lineslice):
-        return Segments([seg for line in lineslice for seg in line])
+        def seg(lineslice):
+            return [Segments(list(line)) for line in lineslice]
 
-    _c.print(seg(lines[:top]))
-    _c.print("[dim]   (… omitted …)[/dim]")
-    _c.print(seg(lines[-(bottom):]))
+        for s in seg(lines[:top]):
+            _c.print(s)
+        _c.print(f"[dim on #272822](… omitted {omitted} …)[/]")
+        for s in seg(lines[-bottom:]):
+            _c.print(s)
+    _c.print()
