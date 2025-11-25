@@ -26,7 +26,7 @@ class CSVList(click.ParamType):
         return tuple(str(value).split(","))
 
 
-@click.group(chain=True)
+@click.group()
 @click.option(
     "--config",
     type=click.Path(path_type=Path, exists=True, dir_okay=False),
@@ -44,11 +44,12 @@ def cli(ctx: click.Context, config: Path | None, verbose: int, *, quiet: bool):
     ctx.obj["verbosity"] = 0 if quiet else verbose
 
 
-@cli.result_callback()
-def process_results(results: list[str]):
-    """Chain runner that prints out all accumulated results."""
-    for result in results:
-        click.echo(result)
+# Originally used as a result callback when cli was chain=True
+# @cli.result_callback()
+# def process_results(results: list[str]):
+#     """Chain runner that prints out all accumulated results."""
+#     for result in results:
+#         click.echo(result)  # noqa: ERA001
 
 
 @cli.command("hello")
@@ -104,11 +105,18 @@ def run(dataset: tuple[str, ...], tags: tuple[str, ...], parameters: tuple[str, 
     return f"run:{payload}:tags={tag_block}:params={params}"
 
 
-@cli.group(help="User management operations")
+@cli.group(chain=True, help="User management operations")
 @click.pass_context
 def user(ctx: click.Context):
-    """Nested group that inherits verbosity from parent."""
+    """Nested group with chain=True to allow chaining user operations."""
     ctx.ensure_object(dict)
+
+
+@user.result_callback()
+def process_user_results(results: list[str]):
+    """Chain runner that prints out all accumulated user operation results."""
+    for result in results:
+        click.echo(result)
 
 
 @user.command("add")

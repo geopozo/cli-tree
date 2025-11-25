@@ -32,7 +32,6 @@ def _coalesce_envvar(envvar: Any) -> str | None:
 
 def _strip_sentinel_default(value: Any) -> Any:
     """Hide Typer/Click sentinel objects that indicate "no default"."""
-
     # Typer exports an ``enum.Enum`` subclass literally named ``Sentinel`` for
     # defaults that should not appear to users. When the Typer command is
     # converted into Click, that sentinel bubbles through to ``option.default``
@@ -46,7 +45,6 @@ def _strip_sentinel_default(value: Any) -> Any:
 
 def _format_help_text(*values: str | None) -> str:
     """Coalesce multiple help/short-help strings into a single line."""
-
     details: list[str] = []
     seen: set[str] = set()
     for entry in values:
@@ -164,7 +162,6 @@ class ArgumentNode:
 
     def __str__(self) -> str:  # should respect metavar
         """Return ArgumentNode as string."""
-
         label = self.metavar or self.name.upper()
         base = f"{label}:{self.type}"
         if self.nargs not in (None, 1):
@@ -179,7 +176,7 @@ class ArgumentNode:
             extras.append("optional")
         if self.nargs not in (None, 1):
             extras.append(
-                f"nargs={'*' if self.nargs == -1 else self.nargs}"
+                f"nargs={'*' if self.nargs == -1 else self.nargs}",
             )
         if self.default not in (None, (), []):
             try:

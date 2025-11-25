@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Annotated
+from pathlib import Path  # noqa: TC003 typer needs it
+from typing import Annotated, cast
 
 import typer
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 app = typer.Typer(
     add_completion=True,
@@ -159,17 +157,21 @@ def delete_user(
     typer.echo(f"delete:{identifier}:purge={purge}:confirm={confirm}")
 
 
+_listuple = cast("list[str]", ())
+# typer needs to use list type, can't use tuple type
+# default needs to be immutable
+
+
 @state_app.command("show")
 def show_state(
     ctx: typer.Context,
     *,
     keys: Annotated[
-        tuple[str, ...],
+        list[str],
         typer.Argument(
             help="Keys to display",
-            nargs=-1,  # type: ignore[reportCallIssue]
         ),
-    ] = (),
+    ] = _listuple,
     dump: Annotated[
         bool,
         typer.Option("--json", help="Return JSON instead of text"),
