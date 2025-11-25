@@ -189,7 +189,10 @@ def get_entrypoints(dist):  # clasmethod to above + simpler list
         try:
             _source = inspect.getsource(_obj)
         except TypeError as e:
-            _source = e
+            if hasattr(_obj, "callback"):
+                _source = inspect.getsource(_obj.callback)
+            else:
+                _source = e
 
         entry_points[_name] = EntryPoint(
             name=_name,
@@ -208,11 +211,12 @@ def get_entrypoints(dist):  # clasmethod to above + simpler list
 # also, line counts aren't accurate
 def _print_short(  # utils file or something
     syntax: Syntax,
-    top: int = 4,
-    bottom: int = 4,
+    top: int = 6,
+    bottom: int = 6,
 ):
     lines = list(_c.render_lines(syntax, pad=False))
     total = len(lines)
+    omitted = len(lines) - top - bottom
 
     if total <= top + bottom:
         _c.print(syntax)
@@ -223,7 +227,7 @@ def _print_short(  # utils file or something
 
         for s in seg(lines[:top]):
             _c.print(s)
-        _c.print("[dim]   (… omitted …)[/dim]")
+        _c.print(f"[dim on #272822](… omitted {omitted} …)[/]")
         for s in seg(lines[-bottom:]):
             _c.print(s)
     _c.print()
