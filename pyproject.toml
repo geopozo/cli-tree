@@ -37,6 +37,8 @@ typer = [
 [project.scripts]
 cli-tree-click-fixture = "cli_tree.click_fixture_cli:cli"
 cli-tree-typer-fixture = "cli_tree.typer_fixture_cli:main_entry"
+cli_tree = "cli_tree.find_scripts:cli"
+
 
 [dependency-groups]
 dev = [
@@ -47,17 +49,6 @@ dev = [
     "click>=8.1.7",
     "typer>=0.15.1",
 ]
-
-# uv doens't allow dependency groups to have separate python requirements
-# it resolves everything all at once
-# this group we need to require higher python
-# and only resolve if explicitly asked for
-
-#docs = [
-#    "mkquixote @ git+ssh://git@github.com/geopozo/mkquixote; python_version >= '3.11'",
-#    "mkdocs>=1.6.1",
-#    "mkdocs-material>=9.5.49",
-#]
 
 [tool.ruff.lint]
 select = ["ALL"]
