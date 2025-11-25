@@ -39,7 +39,6 @@ cli-tree-click-fixture = "cli_tree.click_fixture_cli:cli"
 cli-tree-typer-fixture = "cli_tree.typer_fixture_cli:main_entry"
 cli_tree = "cli_tree.find_scripts:cli"
 
-
 [dependency-groups]
 dev = [
     "pytest-xdist",

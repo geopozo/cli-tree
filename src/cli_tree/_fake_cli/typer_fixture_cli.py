@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime
-from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 app = typer.Typer(
     add_completion=True,
@@ -32,10 +34,6 @@ def _validate_datetime(value: str):
 @app.callback(invoke_without_command=True)
 def main(
     ctx: typer.Context,
-    version: Annotated[
-        bool,
-        typer.Option("--version", "-V", is_eager=True, help="Print version and exit"),
-    ] = False,
     config: Annotated[
         Path | None,
         typer.Option(
@@ -43,54 +41,79 @@ def main(
             exists=True,
             dir_okay=False,
             writable=False,
-            path_type=Path,
             envvar="CLI_TREE_TYPER_CONFIG",
         ),
     ] = None,
+    *,
+    version: Annotated[
+        bool,
+        typer.Option("--version", "-V", is_eager=True, help="Print version and exit"),
+    ] = False,
 ):
     """Parent callback attaches configuration and handles eager flags."""
-
     ctx.ensure_object(dict)
     ctx.obj["config"] = config
     if version:
         typer.echo("cli-tree typer fixture")
-        raise typer.Exit()
+        raise typer.Exit
 
 
 @app.command()
-def serve(
+def serve(  # noqa: PLR0913 too many args
     host: Annotated[str, typer.Option("--host", "-H", show_default=True)] = "127.0.0.1",
     port: Annotated[int, typer.Option("--port", "-p", min=1024, max=65535)] = 8000,
-    reload: Annotated[bool, typer.Option("--reload/--no-reload")] = False,
-    workers: Annotated[int, typer.Option(min=1, max=8, help="Number of worker processes")] = 1,
+    workers: Annotated[
+        int,
+        typer.Option(min=1, max=8, help="Number of worker processes"),
+    ] = 1,
     log_level: Annotated[
         str,
-        typer.Option("--log-level", case_sensitive=False, help="Logging level", show_choices=True),
+        typer.Option(
+            "--log-level",
+            case_sensitive=False,
+            help="Logging level",
+            show_choices=True,
+        ),
     ] = "info",
-    dry_run: Annotated[bool, typer.Option("--dry-run", help="Skip execution", is_flag=True)] = False,
+    *,
+    dry_run: Annotated[
+        bool,
+        typer.Option("--dry-run", help="Skip execution", is_flag=True),
+    ] = False,
+    reload: Annotated[bool, typer.Option("--reload/--no-reload")] = False,
 ):
     """Run the pretend service with several toggles."""
-
     typer.echo(
         f"Serving {host}:{port} level={log_level} reload={reload} "
-        f"workers={workers} dry_run={dry_run}"
+        f"workers={workers} dry_run={dry_run}",
     )
 
 
 @users_app.callback()
 def user_callback(ctx: typer.Context):
     """Ensure state shared with parent callbacks."""
-
     ctx.ensure_object(dict)
 
 
+_tag_option = typer.Option(
+    [],
+    "--tag",
+    "-t",
+    help="Attach zero or more tags",
+    rich_help_panel="Role management",
+)
+
+
 @users_app.command("create")
-def create_user(
+def create_user(  # noqa: PLR0913 too many arguments
     username: Annotated[
         str,
         typer.Argument(help="Unique username"),
     ],
-    email: Annotated[str, typer.Option("--email", prompt=True, help="Notification email")],
+    email: Annotated[
+        str,
+        typer.Option("--email", prompt=True, help="Notification email"),
+    ],
     role: Annotated[
         str,
         typer.Option(
@@ -103,46 +126,56 @@ def create_user(
     ] = "viewer",
     expires: Annotated[
         datetime | None,
-        typer.Option("--expires", callback=_validate_datetime, help="ISO 8601 timestamp"),
+        typer.Option(
+            "--expires",
+            callback=_validate_datetime,
+            help="ISO 8601 timestamp",
+        ),
     ] = None,
+    tags: list[str] = _tag_option,
+    *,
     notify: Annotated[bool, typer.Option("--notify/--no-notify")] = True,
-    tags: list[str] = typer.Option(
-        [],
-        "--tag",
-        "-t",
-        help="Attach zero or more tags",
-        rich_help_panel="Role management",
-    ),
 ):
     """Create a fake user with validated options."""
-
     typer.echo(
-        f"create:{username}:{email}:{role}:notify={notify}:expires={expires}:tags={tags}"
+        f"create:{username}:{email}:{role}:notify={notify}:expires={expires}:tags={tags}",
     )
 
 
 @users_app.command("delete")
 def delete_user(
     identifier: Annotated[str, typer.Argument(help="Username or id")],
-    purge: Annotated[bool, typer.Option("--purge", help="Remove home directory", is_flag=True)] = False,
+    *,
+    purge: Annotated[
+        bool,
+        typer.Option("--purge", help="Remove home directory", is_flag=True),
+    ] = False,
     confirm: Annotated[
         bool,
         typer.Option("--confirm", prompt="Type yes to continue"),
     ] = False,
 ):
     """Delete a user with optional purge step."""
-
     typer.echo(f"delete:{identifier}:purge={purge}:confirm={confirm}")
 
 
 @state_app.command("show")
 def show_state(
     ctx: typer.Context,
-    keys: Annotated[list[str], typer.Argument(help="Keys to display", nargs=-1)] = (),
-    dump: Annotated[bool, typer.Option("--json", help="Return JSON instead of text")] = False,
+    *,
+    keys: Annotated[
+        tuple[str, ...],
+        typer.Argument(
+            help="Keys to display",
+            nargs=-1,  # type: ignore[reportCallIssue]
+        ),
+    ] = (),
+    dump: Annotated[
+        bool,
+        typer.Option("--json", help="Return JSON instead of text"),
+    ] = False,
 ):
     """Inspect the Typer context object."""
-
     payload = ctx.obj.copy()
     if keys:
         payload = {key: payload.get(key) for key in keys}
@@ -154,10 +187,10 @@ def set_state(
     ctx: typer.Context,
     key: Annotated[str, typer.Argument()],
     value: Annotated[str, typer.Argument()],
+    *,
     append: Annotated[bool, typer.Option("--append/--replace")] = False,
 ):
     """Mutate context state, optionally appending to a list."""
-
     if append:
         ctx.obj.setdefault(key, [])
         ctx.obj[key].append(value)
@@ -168,18 +201,32 @@ def set_state(
 
 @app.command()
 def files(
-    paths: Annotated[list[Path], typer.Argument(exists=True, file_okay=True, dir_okay=True, readable=True, allow_dash=True)],
-    color: Annotated[str, typer.Option("--color", case_sensitive=False, show_choices=True)] = "auto",
-    summary: Annotated[bool, typer.Option("--summary", help="Only show summary", is_flag=True)] = False,
+    paths: Annotated[
+        list[Path],
+        typer.Argument(
+            exists=True,
+            file_okay=True,
+            dir_okay=True,
+            readable=True,
+            allow_dash=True,
+        ),
+    ],
+    color: Annotated[
+        str,
+        typer.Option("--color", case_sensitive=False, show_choices=True),
+    ] = "auto",
+    *,
+    summary: Annotated[
+        bool,
+        typer.Option("--summary", help="Only show summary", is_flag=True),
+    ] = False,
 ):
     """Operate on a list of files or directories."""
-
     typer.echo(f"files:{paths}:color={color}:summary={summary}")
 
 
 def main_entry() -> None:
     """Console script entry point."""
-
     app()
 
 
